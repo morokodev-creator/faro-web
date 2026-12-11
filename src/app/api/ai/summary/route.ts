@@ -1,7 +1,5 @@
 import { NextResponse } from "next/server";
 
-export const runtime = "edge";
-
 interface SummaryRequest {
   monthlyIncome: number;
   monthlyExpenses: number;

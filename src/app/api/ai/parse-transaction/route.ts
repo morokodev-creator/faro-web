@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import type { ParsedTransactionAI, TransactionType } from "@/lib/types";
 
-export const runtime = "edge";
-
 interface ParseRequestBody {
   text?: string;
   categories?: string[];
