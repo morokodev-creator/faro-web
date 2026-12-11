@@ -41,8 +41,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className={plusJakartaSans.variable}>
-      <body className="font-sans min-h-screen bg-faro-bg text-faro-ink">
+    <html lang="es" className={plusJakartaSans.variable} suppressHydrationWarning>
+      <body
+        className="font-sans min-h-screen bg-faro-bg text-faro-ink"
+        suppressHydrationWarning
+      >
         <PwaRegister />
         <FaroProvider>{children}</FaroProvider>
       </body>
