@@ -1,0 +1,25 @@
+{
+  "name": "FARO — Guía Financiera",
+  "short_name": "FARO",
+  "description": "Tu guía financiera personal inteligente. Controla tus gastos, aplica la regla 80/20 y encuentra las mejores tasas de ahorro.",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#0F294A",
+  "orientation": "portrait",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "/faro-logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/faro-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}

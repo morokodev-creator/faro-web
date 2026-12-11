@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #f8fafc;
+    color: #0b192c;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    @apply bg-faro-bg text-faro-ink antialiased selection:bg-faro-amber/30 selection:text-faro-navy;
+  }
+}
+
+@layer utilities {
+  .tabular-money {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .safe-bottom {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}
