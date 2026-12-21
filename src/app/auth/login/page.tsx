@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Compass, Lock, Mail } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { ensureUserInitialized } from "@/lib/supabase-onboarding";
+import { getFriendlyAuthError } from "@/lib/auth-errors";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -26,7 +27,7 @@ export default function LoginPage() {
       });
 
       if (authError) {
-        setError(authError.message);
+        setError(getFriendlyAuthError(authError.message));
         return;
       }
 
@@ -36,8 +37,10 @@ export default function LoginPage() {
 
       router.push("/dashboard");
       router.refresh();
-    } catch {
-      setError("No se pudo conectar con Supabase Auth. Verifica tu conexión.");
+    } catch (err) {
+      setError(
+        getFriendlyAuthError(err instanceof Error ? err.message : undefined)
+      );
     } finally {
       setLoading(false);
     }
@@ -87,9 +90,17 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-faro-slate mb-1.5">
-                Contraseña
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-faro-slate">
+                  Contraseña
+                </label>
+                <Link
+                  href="/auth/forgot-password"
+                  className="text-xs font-semibold text-faro-cobalt hover:underline"
+                >
+                  ¿Olvidaste tu contraseña?
+                </Link>
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, CheckCircle2, Lock, Mail, User } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
 import { ensureUserInitialized } from "@/lib/supabase-onboarding";
+import { getFriendlyAuthError } from "@/lib/auth-errors";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -34,7 +35,7 @@ export default function SignupPage() {
       });
 
       if (authError) {
-        setError(authError.message);
+        setError(getFriendlyAuthError(authError.message));
         return;
       }
 
@@ -47,8 +48,10 @@ export default function SignupPage() {
           "¡Cuenta creada! Revisa tu correo para confirmar tu cuenta y luego inicia sesión. Al entrar crearemos automáticamente tu perfil, cuenta Efectivo y categorías iniciales."
         );
       }
-    } catch {
-      setError("No se pudo crear la cuenta en Supabase Auth. Intenta nuevamente.");
+    } catch (err) {
+      setError(
+        getFriendlyAuthError(err instanceof Error ? err.message : undefined)
+      );
     } finally {
       setLoading(false);
     }
