@@ -55,15 +55,12 @@ export default function LoginPage() {
             />
           </div>
           <p className="text-sm text-faro-slate mt-1 max-w-xs">
-            Ilumina tus decisiones financieras con claridad, regla 80/20 y asistencia IA.
+            Ilumina tus decisiones financieras con claridad.
           </p>
         </div>
 
         <div className="bg-white rounded-3xl shadow-faro-card border border-slate-100 p-6 sm:p-8">
-          <h2 className="text-lg font-bold text-faro-ink mb-1">Iniciar sesión</h2>
-          <p className="text-xs text-faro-slate mb-6">
-            Ingresa con tu correo y contraseña para acceder a tus cuentas reales.
-          </p>
+          <h2 className="text-lg font-bold text-faro-ink mb-5">Iniciar sesión</h2>
 
           {error && (
             <div className="mb-4 rounded-xl bg-faro-red-light border border-red-200 px-3.5 py-2.5 text-xs text-faro-red font-medium">
