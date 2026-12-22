@@ -8,13 +8,18 @@ import {
   ensureUserInitialized,
   SEED_SAVINGS_PRODUCTS,
 } from "@/lib/supabase-onboarding";
-import { isCurrentMonth } from "@/lib/format";
+import {
+  isCreditCard,
+  isCurrentMonth,
+  normalizeAccountType,
+} from "@/lib/format";
 import { isAdminUser } from "@/lib/admin";
 import type {
   Account,
   AccountType,
   Category,
   Currency,
+  LinkedMethod,
   SavingsProduct,
   Transaction,
   TransactionType,
@@ -29,6 +34,18 @@ export interface QuickAddDraft {
   description?: string;
 }
 
+export interface AccountInput {
+  name: string;
+  type: AccountType;
+  balance: number;
+  currency: Currency;
+  is_default?: boolean;
+  linked_methods?: LinkedMethod[];
+  credit_limit?: number | null;
+  billing_cycle_day?: number | null;
+  payment_due_day?: number | null;
+}
+
 interface FaroContextValue {
   user: User | null;
   isAdmin: boolean;
@@ -36,6 +53,7 @@ interface FaroContextValue {
   dataLoading: boolean;
   dataError: string | null;
   accounts: Account[];
+  defaultAccount: Account | null;
   categories: Category[];
   transactions: Transaction[];
   savingsProducts: SavingsProduct[];
@@ -46,19 +64,25 @@ interface FaroContextValue {
   quickAddDraft: QuickAddDraft | null;
   setQuickAddDraft: (draft: QuickAddDraft | null) => void;
   totalBalance: number;
+  availableBalance: number;
+  totalCreditDebt: number;
+  totalCreditLimit: number;
   monthlyIncome: number;
   monthlyExpenses: number;
   savingsGoalAmount: number;
   freeToSpend: number;
   expenseRatio: number;
   refreshData: () => Promise<void>;
-  createAccount: (input: {
-    name: string;
-    type: AccountType;
-    balance: number;
-    currency: Currency;
-  }) => Promise<{ error?: string }>;
+  createAccount: (input: AccountInput) => Promise<{ error?: string }>;
+  updateAccount: (id: string, input: AccountInput) => Promise<{ error?: string }>;
+  setDefaultAccount: (id: string) => Promise<{ error?: string }>;
   deleteAccount: (id: string) => Promise<{ error?: string }>;
+  payCreditCard: (input: {
+    fromAccountId: string;
+    creditCardId: string;
+    amount: number;
+    description?: string;
+  }) => Promise<{ error?: string }>;
   addTransaction: (input: {
     amount: number;
     type: TransactionType;
@@ -83,6 +107,38 @@ interface FaroContextValue {
 }
 
 const FaroContext = createContext<FaroContextValue | undefined>(undefined);
+
+function mapAccountRow(a: Record<string, unknown>): Account {
+  const rawMethods = Array.isArray(a.linked_methods)
+    ? (a.linked_methods.filter((m): m is LinkedMethod =>
+        ["debit", "yape", "plin"].includes(String(m))
+      ) as LinkedMethod[])
+    : [];
+
+  return {
+    id: String(a.id),
+    user_id: a.user_id ? String(a.user_id) : undefined,
+    name: String(a.name || "Cuenta"),
+    type: normalizeAccountType(a.type ? String(a.type) : "cash"),
+    balance: Number(a.balance ?? 0),
+    currency: ((a.currency as Currency) || "PEN") as Currency,
+    is_default: Boolean(a.is_default),
+    linked_methods: rawMethods,
+    credit_limit:
+      a.credit_limit !== null && a.credit_limit !== undefined
+        ? Number(a.credit_limit)
+        : null,
+    billing_cycle_day:
+      a.billing_cycle_day !== null && a.billing_cycle_day !== undefined
+        ? Number(a.billing_cycle_day)
+        : null,
+    payment_due_day:
+      a.payment_due_day !== null && a.payment_due_day !== undefined
+        ? Number(a.payment_due_day)
+        : null,
+    created_at: a.created_at ? String(a.created_at) : undefined,
+  };
+}
 
 export function FaroProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -116,21 +172,10 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
             .select("*")
             .eq("id", activeUser.id)
             .maybeSingle(),
-          supabase
-            .from("accounts")
-            .select("*")
-            .eq("user_id", activeUser.id),
-          supabase
-            .from("categories")
-            .select("*")
-            .eq("user_id", activeUser.id),
-          supabase
-            .from("transactions")
-            .select("*")
-            .eq("user_id", activeUser.id),
-          supabase
-            .from("savings_products")
-            .select("*"),
+          supabase.from("accounts").select("*").eq("user_id", activeUser.id),
+          supabase.from("categories").select("*").eq("user_id", activeUser.id),
+          supabase.from("transactions").select("*").eq("user_id", activeUser.id),
+          supabase.from("savings_products").select("*"),
         ]);
 
         if (profRes.data) {
@@ -138,10 +183,26 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         }
 
         const errEntries = [
-          accRes.error ? `[accounts] ${accRes.error.message}${accRes.error.hint ? ` (${accRes.error.hint})` : ""}` : null,
-          catRes.error ? `[categories] ${catRes.error.message}${catRes.error.hint ? ` (${catRes.error.hint})` : ""}` : null,
-          txRes.error ? `[transactions] ${txRes.error.message}${txRes.error.hint ? ` (${txRes.error.hint})` : ""}` : null,
-          savRes.error ? `[savings_products] ${savRes.error.message}${savRes.error.hint ? ` (${savRes.error.hint})` : ""}` : null,
+          accRes.error
+            ? `[accounts] ${accRes.error.message}${
+                accRes.error.hint ? ` (${accRes.error.hint})` : ""
+              }`
+            : null,
+          catRes.error
+            ? `[categories] ${catRes.error.message}${
+                catRes.error.hint ? ` (${catRes.error.hint})` : ""
+              }`
+            : null,
+          txRes.error
+            ? `[transactions] ${txRes.error.message}${
+                txRes.error.hint ? ` (${txRes.error.hint})` : ""
+              }`
+            : null,
+          savRes.error
+            ? `[savings_products] ${savRes.error.message}${
+                savRes.error.hint ? ` (${savRes.error.hint})` : ""
+              }`
+            : null,
         ].filter(Boolean);
 
         if (errEntries.length > 0) {
@@ -149,17 +210,14 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (accRes.data) {
-          setAccounts(
-            accRes.data.map((a) => ({
-              id: a.id,
-              user_id: a.user_id,
-              name: a.name,
-              type: (a.type || "cash") as AccountType,
-              balance: Number(a.balance ?? 0),
-              currency: (a.currency || "PEN") as Currency,
-              created_at: a.created_at,
-            }))
+          const mapped = accRes.data.map((row) =>
+            mapAccountRow(row as Record<string, unknown>)
           );
+          mapped.sort((a, b) => {
+            if (a.is_default !== b.is_default) return a.is_default ? -1 : 1;
+            return (a.created_at || "").localeCompare(b.created_at || "");
+          });
+          setAccounts(mapped);
         }
 
         if (catRes.data) {
@@ -187,7 +245,11 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
             amount: Number(t.amount ?? 0),
             type: (t.type || "expense") as TransactionType,
             description: t.description ?? t.note ?? "",
-            date: t.date ?? t.transaction_date ?? t.created_at ?? new Date().toISOString(),
+            date:
+              t.date ??
+              t.transaction_date ??
+              t.created_at ??
+              new Date().toISOString(),
             created_at: t.created_at,
           }));
           normalizedTxs.sort(
@@ -199,11 +261,14 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         if (savRes.data) {
           const normalizedSav: SavingsProduct[] = savRes.data.map((s) => ({
             id: s.id,
-            entity: s.entity ?? s.institution ?? s.bank_name ?? s.bank ?? "Entidad",
+            entity:
+              s.entity ?? s.institution ?? s.bank_name ?? s.bank ?? "Entidad",
             product_name: s.product_name ?? s.name ?? s.product ?? "Producto",
             product_type: s.product_type ?? s.type ?? "Cuenta de Ahorro",
             currency: (s.currency || "PEN") as Currency,
-            trea: Number(s.trea ?? s.trea_rate ?? s.rate ?? s.interest_rate ?? 0),
+            trea: Number(
+              s.trea ?? s.trea_rate ?? s.rate ?? s.interest_rate ?? 0
+            ),
             min_amount: s.min_amount ?? null,
             badge: s.badge ?? null,
             fsd_covered: s.fsd_covered ?? true,
@@ -253,6 +318,7 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         setAccounts([]);
         setCategories([]);
         setTransactions([]);
+        setProfileRole(null);
       }
     });
 
@@ -268,53 +334,189 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, loadAllData]);
 
-  const createAccount = async (input: {
-    name: string;
-    type: AccountType;
-    balance: number;
-    currency: Currency;
-  }) => {
+  const clearOtherDefaults = async (activeUserId: string, exceptId?: string) => {
+    let query = supabase
+      .from("accounts")
+      .update({ is_default: false })
+      .eq("user_id", activeUserId);
+    if (exceptId) {
+      query = query.neq("id", exceptId);
+    }
+    await query;
+  };
+
+  const createAccount = async (input: AccountInput) => {
     if (!user) return { error: "Debes iniciar sesión." };
+
+    const hasAnyDefault = accounts.some((a) => a.is_default);
+    const shouldBeDefault =
+      Boolean(input.is_default) || accounts.length === 0 || !hasAnyDefault;
+
+    if (shouldBeDefault && accounts.length > 0) {
+      await clearOtherDefaults(user.id);
+    }
+
+    const isCard = isCreditCard(input.type);
+    const payload = {
+      user_id: user.id,
+      name: input.name.trim(),
+      type: input.type,
+      balance: Math.max(0, Number(input.balance) || 0),
+      currency: input.currency,
+      is_default: shouldBeDefault,
+      linked_methods: input.type === "debit" ? input.linked_methods || [] : [],
+      credit_limit: isCard ? Number(input.credit_limit) || 0 : null,
+      billing_cycle_day: isCard ? input.billing_cycle_day || null : null,
+      payment_due_day: isCard ? input.payment_due_day || null : null,
+    };
+
     const { data, error } = await supabase
       .from("accounts")
-      .insert({
-        user_id: user.id,
-        name: input.name.trim(),
-        type: input.type,
-        balance: Number(input.balance) || 0,
-        currency: input.currency,
-      })
+      .insert(payload)
       .select("*")
       .single();
 
     if (error) return { error: error.message };
+
     if (data) {
-      setAccounts((prev) => [
-        ...prev,
-        {
-          id: data.id,
-          user_id: data.user_id,
-          name: data.name,
-          type: data.type as AccountType,
-          balance: Number(data.balance ?? 0),
-          currency: (data.currency || "PEN") as Currency,
-          created_at: data.created_at,
-        },
-      ]);
+      const created = mapAccountRow(data as Record<string, unknown>);
+      setAccounts((prev) => {
+        const updatedPrev = shouldBeDefault
+          ? prev.map((a) => ({ ...a, is_default: false }))
+          : prev;
+        return [...updatedPrev, created];
+      });
     }
+    return {};
+  };
+
+  const updateAccount = async (id: string, input: AccountInput) => {
+    if (!user) return { error: "Debes iniciar sesión." };
+
+    const shouldBeDefault = Boolean(input.is_default);
+    if (shouldBeDefault) {
+      await clearOtherDefaults(user.id, id);
+    }
+
+    const isCard = isCreditCard(input.type);
+    const payload = {
+      name: input.name.trim(),
+      type: input.type,
+      balance: Number(input.balance) || 0,
+      currency: input.currency,
+      is_default: shouldBeDefault,
+      linked_methods: input.type === "debit" ? input.linked_methods || [] : [],
+      credit_limit: isCard ? Number(input.credit_limit) || 0 : null,
+      billing_cycle_day: isCard ? input.billing_cycle_day || null : null,
+      payment_due_day: isCard ? input.payment_due_day || null : null,
+    };
+
+    const { data, error } = await supabase
+      .from("accounts")
+      .update(payload)
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .select("*")
+      .single();
+
+    if (error) return { error: error.message };
+
+    if (data) {
+      const updated = mapAccountRow(data as Record<string, unknown>);
+      setAccounts((prev) =>
+        prev.map((a) => {
+          if (a.id === id) return updated;
+          return shouldBeDefault ? { ...a, is_default: false } : a;
+        })
+      );
+    }
+    return {};
+  };
+
+  const setDefaultAccount = async (id: string) => {
+    if (!user) return { error: "Debes iniciar sesión." };
+
+    await clearOtherDefaults(user.id, id);
+    const { error } = await supabase
+      .from("accounts")
+      .update({ is_default: true })
+      .eq("id", id)
+      .eq("user_id", user.id);
+
+    if (error) return { error: error.message };
+
+    setAccounts((prev) =>
+      prev.map((a) => ({ ...a, is_default: a.id === id }))
+    );
     return {};
   };
 
   const deleteAccount = async (id: string) => {
     if (!user) return { error: "Debes iniciar sesión." };
+    const target = accounts.find((a) => a.id === id);
+
     const { error } = await supabase
       .from("accounts")
       .delete()
       .eq("id", id)
       .eq("user_id", user.id);
     if (error) return { error: error.message };
-    setAccounts((prev) => prev.filter((a) => a.id !== id));
+
+    const remaining = accounts.filter((a) => a.id !== id);
+    if (target?.is_default && remaining.length > 0) {
+      const nextDefault = remaining[0];
+      await supabase
+        .from("accounts")
+        .update({ is_default: true })
+        .eq("id", nextDefault.id)
+        .eq("user_id", user.id);
+      setAccounts(
+        remaining.map((a, idx) => ({ ...a, is_default: idx === 0 }))
+      );
+    } else {
+      setAccounts(remaining);
+    }
     return {};
+  };
+
+  /**
+   * Computes the new balance of an account when applying (sign = +1) or reverting (sign = -1) a transaction.
+   * Accounting rules:
+   * - Own money (cash / debit / independent_wallet):
+   *     expense -> balance - amount
+   *     income  -> balance + amount
+   *     transfer (origin) -> balance - amount
+   *     transfer (dest)   -> balance + amount
+   * - Credit card (balance represents current DEBT):
+   *     expense -> balance + amount (increases debt)
+   *     income  -> max(0, balance - amount) (refund/cashback reduces debt)
+   *     transfer (dest = card payment) -> max(0, balance - amount) (reduces debt)
+   */
+  const computeNextBalance = (
+    acc: Account,
+    txType: TransactionType,
+    amount: number,
+    role: "origin" | "destination",
+    direction: 1 | -1
+  ): number => {
+    const card = isCreditCard(acc.type);
+    let delta = 0;
+
+    if (role === "origin") {
+      if (txType === "expense") {
+        delta = card ? amount : -amount;
+      } else if (txType === "income") {
+        delta = card ? -amount : amount;
+      } else if (txType === "transfer") {
+        delta = card ? amount : -amount;
+      }
+    } else {
+      // destination of a transfer
+      delta = card ? -amount : amount;
+    }
+
+    const next = Number((acc.balance + delta * direction).toFixed(2));
+    return card ? Math.max(0, next) : next;
   };
 
   const addTransaction = async (input: {
@@ -350,7 +552,6 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
       .select("*")
       .single();
 
-    // If `to_account_id` column does not exist yet in DB, retry without it
     if (error && txPayload.to_account_id && error.message.includes("to_account_id")) {
       delete txPayload.to_account_id;
       const retry = await supabase
@@ -364,41 +565,56 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
 
     if (error) return { error: error.message };
 
-    // Update account balance(s) in Supabase
+    // Apply accounting rules to origin account
     const originAcc = accounts.find((a) => a.id === input.account_id);
+    let nextOriginBalance: number | null = null;
     if (originAcc) {
-      const originDelta = input.type === "income" ? amount : -amount;
-      const nextOriginBalance = Number((originAcc.balance + originDelta).toFixed(2));
+      nextOriginBalance = computeNextBalance(
+        originAcc,
+        input.type,
+        amount,
+        "origin",
+        1
+      );
       await supabase
         .from("accounts")
         .update({ balance: nextOriginBalance })
         .eq("id", originAcc.id)
         .eq("user_id", user.id);
+    }
 
-      setAccounts((prev) =>
-        prev.map((a) =>
-          a.id === originAcc.id ? { ...a, balance: nextOriginBalance } : a
-        )
+    // Apply accounting rules to destination account on transfer (including card payment!)
+    const destAcc =
+      input.type === "transfer" && input.to_account_id
+        ? accounts.find((a) => a.id === input.to_account_id)
+        : undefined;
+    let nextDestBalance: number | null = null;
+    if (destAcc) {
+      nextDestBalance = computeNextBalance(
+        destAcc,
+        "transfer",
+        amount,
+        "destination",
+        1
       );
+      await supabase
+        .from("accounts")
+        .update({ balance: nextDestBalance })
+        .eq("id", destAcc.id)
+        .eq("user_id", user.id);
     }
 
-    if (input.type === "transfer" && input.to_account_id) {
-      const destAcc = accounts.find((a) => a.id === input.to_account_id);
-      if (destAcc) {
-        const nextDestBalance = Number((destAcc.balance + amount).toFixed(2));
-        await supabase
-          .from("accounts")
-          .update({ balance: nextDestBalance })
-          .eq("id", destAcc.id)
-          .eq("user_id", user.id);
-
-        setAccounts((prev) =>
-          prev.map((a) =>
-            a.id === destAcc.id ? { ...a, balance: nextDestBalance } : a
-          )
-        );
-      }
-    }
+    setAccounts((prev) =>
+      prev.map((a) => {
+        if (originAcc && a.id === originAcc.id && nextOriginBalance !== null) {
+          return { ...a, balance: nextOriginBalance };
+        }
+        if (destAcc && a.id === destAcc.id && nextDestBalance !== null) {
+          return { ...a, balance: nextDestBalance };
+        }
+        return a;
+      })
+    );
 
     if (data) {
       const inserted: Transaction = {
@@ -419,6 +635,27 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
     return {};
   };
 
+  const payCreditCard = async (input: {
+    fromAccountId: string;
+    creditCardId: string;
+    amount: number;
+    description?: string;
+  }) => {
+    const card = accounts.find((a) => a.id === input.creditCardId);
+    const desc =
+      input.description?.trim() ||
+      `Pago tarjeta ${card ? card.name : "de crédito"}`;
+
+    return addTransaction({
+      amount: input.amount,
+      type: "transfer",
+      account_id: input.fromAccountId,
+      to_account_id: input.creditCardId,
+      category_id: null,
+      description: desc,
+    });
+  };
+
   const deleteTransaction = async (id: string) => {
     if (!user) return { error: "Debes iniciar sesión." };
     const existing = transactions.find((t) => t.id === id);
@@ -432,43 +669,54 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
 
     if (error) return { error: error.message };
 
-    // Revert origin account balance
     const originAcc = accounts.find((a) => a.id === existing.account_id);
+    let nextOriginBalance: number | null = null;
     if (originAcc) {
-      const revertDelta =
-        existing.type === "income" ? -existing.amount : existing.amount;
-      const nextBalance = Number((originAcc.balance + revertDelta).toFixed(2));
+      nextOriginBalance = computeNextBalance(
+        originAcc,
+        existing.type,
+        existing.amount,
+        "origin",
+        -1
+      );
       await supabase
         .from("accounts")
-        .update({ balance: nextBalance })
+        .update({ balance: nextOriginBalance })
         .eq("id", originAcc.id)
         .eq("user_id", user.id);
+    }
 
-      setAccounts((prev) =>
-        prev.map((a) =>
-          a.id === originAcc.id ? { ...a, balance: nextBalance } : a
-        )
+    const destAcc =
+      existing.type === "transfer" && existing.to_account_id
+        ? accounts.find((a) => a.id === existing.to_account_id)
+        : undefined;
+    let nextDestBalance: number | null = null;
+    if (destAcc) {
+      nextDestBalance = computeNextBalance(
+        destAcc,
+        "transfer",
+        existing.amount,
+        "destination",
+        -1
       );
+      await supabase
+        .from("accounts")
+        .update({ balance: nextDestBalance })
+        .eq("id", destAcc.id)
+        .eq("user_id", user.id);
     }
 
-    // Revert destination account balance if transfer
-    if (existing.type === "transfer" && existing.to_account_id) {
-      const destAcc = accounts.find((a) => a.id === existing.to_account_id);
-      if (destAcc) {
-        const nextDestBalance = Number((destAcc.balance - existing.amount).toFixed(2));
-        await supabase
-          .from("accounts")
-          .update({ balance: nextDestBalance })
-          .eq("id", destAcc.id)
-          .eq("user_id", user.id);
-
-        setAccounts((prev) =>
-          prev.map((a) =>
-            a.id === destAcc.id ? { ...a, balance: nextDestBalance } : a
-          )
-        );
-      }
-    }
+    setAccounts((prev) =>
+      prev.map((a) => {
+        if (originAcc && a.id === originAcc.id && nextOriginBalance !== null) {
+          return { ...a, balance: nextOriginBalance };
+        }
+        if (destAcc && a.id === destAcc.id && nextDestBalance !== null) {
+          return { ...a, balance: nextDestBalance };
+        }
+        return a;
+      })
+    );
 
     setTransactions((prev) => prev.filter((t) => t.id !== id));
     return {};
@@ -556,7 +804,9 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         badge: data.badge ?? null,
         fsd_covered: data.fsd_covered ?? true,
       };
-      setSavingsProducts((prev) => [...prev, next].sort((a, b) => b.trea - a.trea));
+      setSavingsProducts((prev) =>
+        [...prev, next].sort((a, b) => b.trea - a.trea)
+      );
     }
     return {};
   };
@@ -630,12 +880,29 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
     setAccounts([]);
     setCategories([]);
     setTransactions([]);
+    setProfileRole(null);
     router.push("/auth/login");
     router.refresh();
   };
 
+  const defaultAccount = useMemo(() => {
+    return accounts.find((a) => a.is_default) || accounts[0] || null;
+  }, [accounts]);
+
   const metrics = useMemo(() => {
-    const totalBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
+    // NEVER mix own money with credit card debt
+    const availableBalance = accounts
+      .filter((a) => !isCreditCard(a.type))
+      .reduce((sum, a) => sum + a.balance, 0);
+
+    const totalCreditDebt = accounts
+      .filter((a) => isCreditCard(a.type))
+      .reduce((sum, a) => sum + Math.max(0, a.balance), 0);
+
+    const totalCreditLimit = accounts
+      .filter((a) => isCreditCard(a.type))
+      .reduce((sum, a) => sum + Math.max(0, a.credit_limit || 0), 0);
+
     const monthTxs = transactions.filter((t) => isCurrentMonth(t.date));
 
     const monthlyIncome = monthTxs
@@ -656,7 +923,10 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         : 0;
 
     return {
-      totalBalance,
+      totalBalance: availableBalance,
+      availableBalance,
+      totalCreditDebt,
+      totalCreditLimit,
       monthlyIncome,
       monthlyExpenses,
       savingsGoalAmount,
@@ -665,7 +935,10 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
     };
   }, [accounts, transactions, savingsGoalPercent]);
 
-  const isAdmin = useMemo(() => isAdminUser(user, profileRole), [user, profileRole]);
+  const isAdmin = useMemo(
+    () => isAdminUser(user, profileRole),
+    [user, profileRole]
+  );
 
   return (
     <FaroContext.Provider
@@ -676,6 +949,7 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         dataLoading,
         dataError,
         accounts,
+        defaultAccount,
         categories,
         transactions,
         savingsProducts,
@@ -688,7 +962,10 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         ...metrics,
         refreshData,
         createAccount,
+        updateAccount,
+        setDefaultAccount,
         deleteAccount,
+        payCreditCard,
         addTransaction,
         deleteTransaction,
         updateCategoryLimit,

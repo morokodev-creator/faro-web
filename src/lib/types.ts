@@ -1,4 +1,10 @@
-export type AccountType = "cash" | "debit" | "wallet" | "credit";
+export type AccountType =
+  | "cash"
+  | "debit"
+  | "independent_wallet"
+  | "credit_card";
+
+export type LinkedMethod = "debit" | "yape" | "plin";
 
 export type Currency = "PEN" | "USD";
 
@@ -8,6 +14,7 @@ export interface Profile {
   id: string;
   email?: string | null;
   full_name?: string | null;
+  role?: string | null;
 }
 
 export interface Account {
@@ -17,6 +24,11 @@ export interface Account {
   type: AccountType;
   balance: number;
   currency: Currency;
+  is_default: boolean;
+  linked_methods: LinkedMethod[];
+  credit_limit?: number | null;
+  billing_cycle_day?: number | null;
+  payment_due_day?: number | null;
   created_at?: string;
 }
 
@@ -61,6 +73,7 @@ export interface ParsedTransactionAI {
   type: TransactionType;
   category: string;
   account: string;
+  account_id?: string | null;
   description: string;
   source: "gemini" | "local-fallback";
 }

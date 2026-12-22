@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, Loader2, Sparkles } from "lucide-react";
 import { useFaro, type QuickAddDraft } from "@/context/FaroContext";
-import { ACCOUNT_TYPE_LABELS, cn, formatCurrency, getCategoryVisual } from "@/lib/format";
+import { ACCOUNT_TYPE_LABELS, cn, formatCurrency, getCategoryVisual, isCreditCard } from "@/lib/format";
 import type { TransactionType } from "@/lib/types";
 
 interface QuickAddFormProps {
@@ -12,7 +12,7 @@ interface QuickAddFormProps {
 }
 
 export function QuickAddForm({ initialDraft, onSuccess }: QuickAddFormProps) {
-  const { accounts, categories, addTransaction } = useFaro();
+  const { accounts, defaultAccount, categories, addTransaction } = useFaro();
 
   const [type, setType] = useState<TransactionType>(
     initialDraft?.type || "expense"
@@ -24,10 +24,13 @@ export function QuickAddForm({ initialDraft, onSuccess }: QuickAddFormProps) {
     initialDraft?.category_id || categories[0]?.id || ""
   );
   const [accountId, setAccountId] = useState<string>(
-    initialDraft?.account_id || accounts[0]?.id || ""
+    initialDraft?.account_id || defaultAccount?.id || accounts[0]?.id || ""
   );
   const [toAccountId, setToAccountId] = useState<string>(
-    initialDraft?.to_account_id || accounts[1]?.id || accounts[0]?.id || ""
+    initialDraft?.to_account_id ||
+      accounts.find((a) => a.id !== (defaultAccount?.id || accounts[0]?.id))?.id ||
+      accounts[0]?.id ||
+      ""
   );
   const [description, setDescription] = useState<string>(
     initialDraft?.description || ""
@@ -37,9 +40,14 @@ export function QuickAddForm({ initialDraft, onSuccess }: QuickAddFormProps) {
   const [savedToast, setSavedToast] = useState(false);
 
   useEffect(() => {
-    if (!accountId && accounts[0]) setAccountId(accounts[0].id);
-    if (!toAccountId && accounts.length > 1) setToAccountId(accounts[1].id);
-  }, [accounts, accountId, toAccountId]);
+    if (!accountId && (defaultAccount || accounts[0])) {
+      setAccountId(defaultAccount?.id || accounts[0].id);
+    }
+    if (!toAccountId && accounts.length > 1) {
+      const other = accounts.find((a) => a.id !== (accountId || defaultAccount?.id));
+      if (other) setToAccountId(other.id);
+    }
+  }, [accounts, defaultAccount, accountId, toAccountId]);
 
   useEffect(() => {
     if (!categoryId && categories[0]) setCategoryId(categories[0].id);
@@ -233,9 +241,12 @@ export function QuickAddForm({ initialDraft, onSuccess }: QuickAddFormProps) {
                     : "border-slate-200 bg-white hover:border-slate-300"
                 )}
               >
-                <p className="text-xs font-bold text-faro-ink truncate">{acc.name}</p>
+                <p className="text-xs font-bold text-faro-ink truncate">
+                  {acc.name}
+                  {acc.is_default ? " ★" : ""}
+                </p>
                 <p className="text-[11px] text-slate-500 truncate tabular-money">
-                  {ACCOUNT_TYPE_LABELS[acc.type] || acc.type} ·{" "}
+                  {isCreditCard(acc.type) ? "Deuda: " : `${ACCOUNT_TYPE_LABELS[acc.type]} · `}
                   {formatCurrency(acc.balance, acc.currency)}
                 </p>
               </button>

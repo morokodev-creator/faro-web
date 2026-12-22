@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Sparkles,
   TrendingUp,
+  Wallet,
   Zap,
 } from "lucide-react";
 import { useFaro } from "@/context/FaroContext";
@@ -19,10 +20,11 @@ import { cn } from "@/lib/format";
 import { QuickAddModal } from "./QuickAddModal";
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Inicio", icon: Home },
-  { href: "/budgets", label: "Presupuestos", icon: PieChart },
-  { href: "/savings-rates", label: "Ahorros Top 5", icon: TrendingUp },
-  { href: "/quick-add", label: "Registro", icon: Zap },
+  { href: "/dashboard", label: "Inicio", mobileLabel: "Inicio", icon: Home, showOnMobile: true },
+  { href: "/accounts", label: "Mis Cuentas", mobileLabel: "Cuentas", icon: Wallet, showOnMobile: true },
+  { href: "/budgets", label: "Presupuestos", mobileLabel: "Presup.", icon: PieChart, showOnMobile: true },
+  { href: "/savings-rates", label: "Ahorros Top 5", mobileLabel: "Ahorros", icon: TrendingUp, showOnMobile: true },
+  { href: "/quick-add", label: "Registro", mobileLabel: "Registro", icon: Zap, showOnMobile: false },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -30,8 +32,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, isAdmin, setQuickAddOpen, signOut } = useFaro();
 
   const navItems = isAdmin
-    ? [...NAV_ITEMS, { href: "/admin", label: "Admin", icon: ShieldCheck }]
+    ? [
+        ...NAV_ITEMS,
+        {
+          href: "/admin",
+          label: "Admin",
+          mobileLabel: "Admin",
+          icon: ShieldCheck,
+          showOnMobile: true,
+        },
+      ]
     : NAV_ITEMS;
+
+  const mobileNavItems = navItems.filter((i) => i.showOnMobile);
 
   const userName =
     user?.user_metadata?.full_name ||
@@ -204,10 +217,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav
           className={cn(
             "bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-2 pt-2 safe-bottom grid",
-            isAdmin ? "grid-cols-5" : "grid-cols-4"
+            mobileNavItems.length === 5 ? "grid-cols-5" : "grid-cols-4"
           )}
         >
-          {navItems.map((item) => {
+          {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href;
             return (
@@ -225,7 +238,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     active ? "text-faro-cobalt" : "text-slate-400"
                   )}
                 />
-                <span>{item.label === "Ahorros Top 5" ? "Ahorros" : item.label}</span>
+                <span>{item.mobileLabel}</span>
               </Link>
             );
           })}

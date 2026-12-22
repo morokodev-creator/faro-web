@@ -1,6 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
-import type { AccountType, Currency } from "./types";
+import type { AccountType, Currency, LinkedMethod } from "./types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -44,11 +44,28 @@ export function isCurrentMonth(isoDate: string): boolean {
   return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
 }
 
+export function normalizeAccountType(raw?: string | null): AccountType {
+  if (raw === "credit_card" || raw === "credit") return "credit_card";
+  if (raw === "independent_wallet" || raw === "wallet") return "independent_wallet";
+  if (raw === "debit") return "debit";
+  return "cash";
+}
+
+export function isCreditCard(type: AccountType | string): boolean {
+  return type === "credit_card" || type === "credit";
+}
+
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   cash: "Efectivo",
+  debit: "Cuenta Bancaria",
+  independent_wallet: "Billetera independiente",
+  credit_card: "Tarjeta de Crédito",
+};
+
+export const LINKED_METHOD_LABELS: Record<LinkedMethod, string> = {
   debit: "Débito",
-  wallet: "Billetera Digital",
-  credit: "Tarjeta de Crédito",
+  yape: "Yape",
+  plin: "Plin",
 };
 
 export function getCategoryVisual(name?: string | null, icon?: string | null) {
@@ -61,6 +78,6 @@ export function getCategoryVisual(name?: string | null, icon?: string | null) {
   if (lower.includes("ahorr")) return { emoji: icon || "💰", bg: "bg-emerald-100" };
   if (lower.includes("salud")) return { emoji: icon || "🩺", bg: "bg-emerald-100" };
   if (lower.includes("ingres") || lower.includes("sueldo")) return { emoji: icon || "💵", bg: "bg-faro-emerald-light" };
-  if (lower.includes("transfer")) return { emoji: icon || "🔁", bg: "bg-faro-cobalt-light" };
+  if (lower.includes("transfer") || lower.includes("pago tarjeta")) return { emoji: icon || "🔁", bg: "bg-faro-cobalt-light" };
   return { emoji: icon || "📦", bg: "bg-slate-200" };
 }

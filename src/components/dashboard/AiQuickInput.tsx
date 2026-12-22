@@ -24,6 +24,7 @@ interface SpeechRecognitionLike {
 export function AiQuickInput() {
   const {
     accounts,
+    defaultAccount,
     categories,
     addTransaction,
     setQuickAddDraft,
@@ -51,7 +52,13 @@ export function AiQuickInput() {
     return partial?.id || categories[0]?.id || null;
   };
 
-  const matchAccountId = (name: string) => {
+  const matchAccountId = (
+    name: string,
+    explicitId?: string | null
+  ): string => {
+    if (explicitId && accounts.some((a) => a.id === explicitId)) {
+      return explicitId;
+    }
     const lower = name.toLowerCase();
     const exact = accounts.find((a) => a.name.toLowerCase() === lower);
     if (exact) return exact.id;
@@ -60,7 +67,7 @@ export function AiQuickInput() {
         a.name.toLowerCase().includes(lower) ||
         lower.includes(a.name.toLowerCase())
     );
-    return partial?.id || accounts[0]?.id || "";
+    return partial?.id || defaultAccount?.id || accounts[0]?.id || "";
   };
 
   const handleAnalyze = async (e?: React.FormEvent) => {
@@ -80,6 +87,13 @@ export function AiQuickInput() {
           text: trimmed,
           categories: categories.map((c) => c.name),
           accounts: accounts.map((a) => a.name),
+          accountDetails: accounts.map((a) => ({
+            id: a.id,
+            name: a.name,
+            type: a.type,
+            is_default: a.is_default,
+            linked_methods: a.linked_methods,
+          })),
         }),
       });
       if (!res.ok) throw new Error("Parse failed");
@@ -104,7 +118,7 @@ export function AiQuickInput() {
 
   const handleSaveDirectly = async () => {
     if (!preview) return;
-    const accountId = matchAccountId(preview.account);
+    const accountId = matchAccountId(preview.account, preview.account_id);
     if (!accountId) {
       setFeedback({
         type: "err",
@@ -145,7 +159,7 @@ export function AiQuickInput() {
       type: preview.type,
       category_id:
         preview.type === "expense" ? matchCategoryId(preview.category) : null,
-      account_id: matchAccountId(preview.account),
+      account_id: matchAccountId(preview.account, preview.account_id),
       description: preview.description,
     });
     setPreview(null);
@@ -186,8 +200,9 @@ export function AiQuickInput() {
 
   const previewVisual = preview ? getCategoryVisual(preview.category) : null;
   const matchedAccountName = preview
-    ? accounts.find((a) => a.id === matchAccountId(preview.account))?.name ||
-      preview.account
+    ? accounts.find(
+        (a) => a.id === matchAccountId(preview.account, preview.account_id)
+      )?.name || preview.account
     : "";
 
   return (

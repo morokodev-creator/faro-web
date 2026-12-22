@@ -109,13 +109,24 @@ export async function ensureUserInitialized(
     .limit(1);
 
   if (!existingAccounts || existingAccounts.length === 0) {
-    await supabase.from("accounts").insert({
+    const { error: accErr } = await supabase.from("accounts").insert({
       user_id: user.id,
       name: "Efectivo",
       type: "cash",
       balance: 0,
       currency: "PEN",
+      is_default: true,
+      linked_methods: [],
     });
+    if (accErr) {
+      await supabase.from("accounts").insert({
+        user_id: user.id,
+        name: "Efectivo",
+        type: "cash",
+        balance: 0,
+        currency: "PEN",
+      });
+    }
   }
 
   // 3. Ensure basic categories exist

@@ -6,6 +6,25 @@ alter table public.profiles add column if not exists email text;
 alter table public.profiles add column if not exists full_name text;
 alter table public.profiles add column if not exists created_at timestamptz default now();
 
+-- Columnas extendidas para Mis Cuentas (/accounts)
+alter table public.accounts add column if not exists is_default boolean default false not null;
+alter table public.accounts add column if not exists linked_methods text[] default '{}'::text[] not null;
+alter table public.accounts add column if not exists credit_limit numeric(12,2);
+alter table public.accounts add column if not exists billing_cycle_day integer;
+alter table public.accounts add column if not exists payment_due_day integer;
+
+-- Columnas extendidas para savings_products
+alter table public.savings_products add column if not exists entity text;
+alter table public.savings_products add column if not exists product_name text;
+alter table public.savings_products add column if not exists product_type text default 'Cuenta de Ahorro';
+alter table public.savings_products add column if not exists currency text default 'PEN';
+alter table public.savings_products add column if not exists trea numeric(6,2) default 0;
+alter table public.savings_products add column if not exists min_amount text;
+alter table public.savings_products add column if not exists badge text;
+alter table public.savings_products add column if not exists fsd_covered boolean default true;
+
+notify pgrst, 'reload schema';
+
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.profiles to authenticated;
 grant select, insert, update, delete on public.accounts to authenticated;
