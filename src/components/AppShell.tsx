@@ -121,21 +121,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        {/* Bottom User Row */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between pt-3 border-t border-white/10">
-            <div className="min-w-0">
-              <p className="text-xs font-bold truncate">{userName}</p>
-              <p className="text-[10px] text-slate-400 truncate">
-                {user ? user.email : "Plan Freemium"}
-              </p>
+        {/* Compact Bottom User Card (CapCut-style) */}
+        <div className="rounded-2xl bg-faro-navy-light/80 border border-white/10 p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-white/10 text-faro-amber font-extrabold text-xs flex items-center justify-center shrink-0 uppercase">
+                {userName.charAt(0)}
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold truncate">{userName}</p>
+                <p className="text-[10px] text-slate-400 truncate">
+                  {user ? user.email : "Plan Freemium"}
+                </p>
+              </div>
             </div>
             {user ? (
               <button
                 type="button"
                 onClick={signOut}
                 title="Cerrar sesión"
-                className="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition"
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition shrink-0"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -143,12 +148,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 href="/auth/login"
                 title="Iniciar sesión"
-                className="p-2 rounded-lg text-faro-amber hover:bg-white/10 transition"
+                className="p-1.5 rounded-lg text-faro-amber hover:bg-white/10 transition shrink-0"
               >
                 <LogIn className="w-4 h-4" />
               </Link>
             )}
           </div>
+
+          {!isAdmin && (
+            <Link
+              href="/savings-rates#simulador"
+              className="block w-full py-2 rounded-xl bg-faro-amber hover:bg-faro-amber-dark text-faro-navy font-extrabold text-xs text-center transition"
+            >
+              Unirse a Pro
+            </Link>
+          )}
         </div>
       </aside>
 
