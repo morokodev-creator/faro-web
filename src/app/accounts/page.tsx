@@ -52,6 +52,7 @@ export default function AccountsPage() {
   } = useFaro();
 
   const [formOpen, setFormOpen] = useState(false);
+  const [formMode, setFormMode] = useState<"account" | "credit_card">("account");
   const [editingAccount, setEditingAccount] = useState<Account | null>(null);
   const [payingCard, setPayingCard] = useState<Account | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -70,13 +71,21 @@ export default function AccountsPage() {
     totalCreditLimit > 0 ? totalCreditDebt / totalCreditLimit : 0;
   const isDebtCritical = totalUsageRatio > 0.8;
 
-  const openCreate = () => {
+  const openCreateAccount = () => {
     setEditingAccount(null);
+    setFormMode("account");
+    setFormOpen(true);
+  };
+
+  const openCreateCard = () => {
+    setEditingAccount(null);
+    setFormMode("credit_card");
     setFormOpen(true);
   };
 
   const openEdit = (acc: Account) => {
     setEditingAccount(acc);
+    setFormMode(isCreditCard(acc.type) ? "credit_card" : "account");
     setFormOpen(true);
   };
 
@@ -120,7 +129,7 @@ export default function AccountsPage() {
 
             <button
               type="button"
-              onClick={openCreate}
+              onClick={openCreateAccount}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-faro-amber hover:bg-faro-amber-dark text-faro-navy font-extrabold text-xs sm:text-sm transition active:scale-[0.99]"
             >
               <Plus className="w-4 h-4 stroke-[2.75]" />
@@ -212,7 +221,7 @@ export default function AccountsPage() {
               </p>
               <button
                 type="button"
-                onClick={openCreate}
+                onClick={openCreateAccount}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-faro-amber text-faro-navy text-xs font-extrabold"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -325,13 +334,23 @@ export default function AccountsPage() {
 
         {/* C) Subdivisión 2: Tarjetas de Crédito (Dinero prestado) */}
         <section className="space-y-3">
-          <div>
-            <h2 className="text-sm font-extrabold text-faro-navy">
-              Tarjetas de Crédito
-            </h2>
-            <p className="text-xs text-slate-500">
-              Dinero prestado · Controla tu deuda actual, línea disponible y fechas de pago
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-extrabold text-faro-navy">
+                Tarjetas de Crédito
+              </h2>
+              <p className="text-xs text-slate-500">
+                Dinero prestado · Controla tu deuda actual, línea disponible y fechas de pago
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openCreateCard}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-faro-navy hover:bg-faro-navy-light text-white text-xs font-bold transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Nueva tarjeta
+            </button>
           </div>
 
           {creditCards.length === 0 ? (
@@ -342,7 +361,7 @@ export default function AccountsPage() {
               </p>
               <button
                 type="button"
-                onClick={openCreate}
+                onClick={openCreateCard}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-faro-navy text-white text-xs font-bold hover:bg-faro-navy-light transition"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -470,16 +489,6 @@ export default function AccountsPage() {
                       </div>
 
                       <div className="flex items-center gap-2 ml-auto">
-                        {!card.is_default && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleSetDefault(card.id)}
-                            className="px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] font-bold text-white transition"
-                          >
-                            Hacer principal
-                          </button>
-                        )}
                         <button
                           type="button"
                           onClick={() => setPayingCard(card)}
@@ -501,6 +510,7 @@ export default function AccountsPage() {
       {/* Modals */}
       <AccountFormModal
         open={formOpen}
+        mode={formMode}
         editingAccount={editingAccount}
         onClose={() => {
           setFormOpen(false);

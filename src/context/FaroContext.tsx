@@ -371,15 +371,18 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
   const createAccount = async (input: AccountInput) => {
     if (!user) return { error: "Debes iniciar sesión." };
 
-    const hasAnyDefault = accounts.some((a) => a.is_default);
+    const isCard = isCreditCard(input.type);
+    const hasAnyDefault = accounts.some((a) => a.is_default && !isCreditCard(a.type));
     const shouldBeDefault =
-      Boolean(input.is_default) || accounts.length === 0 || !hasAnyDefault;
+      !isCard &&
+      (Boolean(input.is_default) ||
+        accounts.filter((a) => !isCreditCard(a.type)).length === 0 ||
+        !hasAnyDefault);
 
     if (shouldBeDefault && accounts.length > 0) {
       await clearOtherDefaults(user.id);
     }
 
-    const isCard = isCreditCard(input.type);
     const payload = {
       user_id: user.id,
       name: input.name.trim(),
