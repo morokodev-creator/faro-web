@@ -106,22 +106,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        {/* Bottom Freemium / Admin Pill */}
+        {/* Bottom Freemium / User Pill */}
         <div className="space-y-3">
-          {isAdmin ? (
-            <Link
-              href="/admin"
-              className="block rounded-2xl bg-faro-navy-light/90 border border-faro-amber/40 p-3.5 hover:border-faro-amber transition"
-            >
-              <div className="flex items-center gap-1.5 text-faro-amber text-xs font-bold mb-1">
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Administrador · Acceso Total
-              </div>
-              <p className="text-[11px] text-slate-300 leading-relaxed">
-                Gestiona tasas oficiales, usuarios y funciones Pro sin límites.
-              </p>
-            </Link>
-          ) : (
+          {!isAdmin && (
             <Link
               href="/savings-rates"
               className="block rounded-2xl bg-faro-navy-light/90 border border-white/10 p-3.5 hover:border-faro-amber/50 transition"
