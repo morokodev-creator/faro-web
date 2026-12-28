@@ -154,7 +154,30 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [savingsProducts, setSavingsProducts] = useState<SavingsProduct[]>([]);
-  const [savingsGoalPercent, setSavingsGoalPercent] = useState<number>(20);
+  const [savingsGoalPercent, setSavingsGoalPercentState] = useState<number>(20);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("faro_savings_goal_percent");
+      if (saved) {
+        const parsed = Number(saved);
+        if ([15, 20, 25, 30].includes(parsed)) {
+          setSavingsGoalPercentState(parsed);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const setSavingsGoalPercent = useCallback((percent: number) => {
+    setSavingsGoalPercentState(percent);
+    try {
+      localStorage.setItem("faro_savings_goal_percent", String(percent));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddDraft, setQuickAddDraft] = useState<QuickAddDraft | null>(null);
