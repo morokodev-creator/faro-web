@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Award,
   Download,
@@ -41,7 +42,9 @@ const EMPTY_FORM: Omit<SavingsProduct, "id"> = {
   fsd_covered: true,
 };
 
-export default function AdminPage() {
+function AdminPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const {
     user,
     isAdmin,
@@ -55,7 +58,11 @@ export default function AdminPage() {
 
   const supabase = useMemo(() => createClient(), []);
 
-  const [tab, setTab] = useState<"savings" | "users">("savings");
+  const tab: "savings" | "users" =
+    searchParams.get("tab") === "users" ? "users" : "savings";
+  const setTab = (next: "savings" | "users") => {
+    router.push(`/admin?tab=${next}`);
+  };
 
   // Savings CRUD state
   const [form, setForm] = useState<Omit<SavingsProduct, "id">>(EMPTY_FORM);
@@ -657,5 +664,13 @@ export default function AdminPage() {
         )}
       </div>
     </AppShell>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-faro-bg" />}>
+      <AdminPageContent />
+    </Suspense>
   );
 }
