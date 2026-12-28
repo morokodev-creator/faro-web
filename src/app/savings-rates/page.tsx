@@ -216,7 +216,10 @@ export default function SavingsRatesPage() {
 
         {/* Admin gets unlocked Yield Simulator; regular users see Faro Pro CTA */}
         {isAdmin ? (
-          <section className="bg-white rounded-3xl p-5 sm:p-6 shadow-faro-card border border-slate-100 space-y-4">
+          <section
+            id="simulador"
+            className="bg-white rounded-3xl p-5 sm:p-6 shadow-faro-card border border-slate-100 space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="w-8 h-8 rounded-xl bg-faro-cream text-faro-navy flex items-center justify-center">
@@ -305,7 +308,10 @@ export default function SavingsRatesPage() {
             )}
           </section>
         ) : (
-          <section className="rounded-3xl bg-faro-cream border-2 border-faro-amber/60 p-6 shadow-faro-card relative overflow-hidden">
+          <section
+            id="simulador"
+            className="rounded-3xl bg-faro-cream border-2 border-faro-amber/60 p-6 shadow-faro-card relative overflow-hidden"
+          >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
               <div className="space-y-2 max-w-xl">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-faro-navy text-faro-amber text-[11px] font-extrabold">

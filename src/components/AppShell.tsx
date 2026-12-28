@@ -5,13 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  Calculator,
   Home,
+  Lock,
   LogIn,
   LogOut,
   PieChart,
   Plus,
   ShieldCheck,
-  Sparkles,
   TrendingUp,
   Wallet,
   Zap,
@@ -21,12 +22,13 @@ import { cn } from "@/lib/format";
 import { QuickAddModal } from "./QuickAddModal";
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Inicio", mobileLabel: "Inicio", icon: Home, showOnMobile: true },
-  { href: "/accounts", label: "Mis Cuentas", mobileLabel: "Cuentas", icon: Wallet, showOnMobile: true },
-  { href: "/movements", label: "Mis Movimientos", mobileLabel: "Historial", icon: BarChart3, showOnMobile: true },
-  { href: "/budgets", label: "Presupuestos", mobileLabel: "Presup.", icon: PieChart, showOnMobile: true },
-  { href: "/savings-rates", label: "Ahorros Top 5", mobileLabel: "Ahorros", icon: TrendingUp, showOnMobile: true },
-  { href: "/quick-add", label: "Registro", mobileLabel: "Registro", icon: Zap, showOnMobile: false },
+  { href: "/dashboard", label: "Inicio", mobileLabel: "Inicio", icon: Home, showOnMobile: true, proOnly: false },
+  { href: "/accounts", label: "Mis Cuentas", mobileLabel: "Cuentas", icon: Wallet, showOnMobile: true, proOnly: false },
+  { href: "/movements", label: "Mis Movimientos", mobileLabel: "Historial", icon: BarChart3, showOnMobile: true, proOnly: false },
+  { href: "/budgets", label: "Presupuestos", mobileLabel: "Presup.", icon: PieChart, showOnMobile: true, proOnly: false },
+  { href: "/savings-rates", label: "Ahorros Top 5", mobileLabel: "Ahorros", icon: TrendingUp, showOnMobile: true, proOnly: false },
+  { href: "/savings-rates#simulador", label: "Simulador", mobileLabel: "Simulador", icon: Calculator, showOnMobile: false, proOnly: true },
+  { href: "/quick-add", label: "Registro", mobileLabel: "Registro", icon: Zap, showOnMobile: false, proOnly: false },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -42,6 +44,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           mobileLabel: "Admin",
           icon: ShieldCheck,
           showOnMobile: false,
+          proOnly: false,
         },
       ]
     : NAV_ITEMS;
@@ -73,24 +76,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = pathname === item.href;
+              const isLockedPro = item.proOnly && !isAdmin;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition",
+                    "flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition",
                     active
                       ? "bg-white/12 text-white shadow-sm"
+                      : isLockedPro
+                      ? "text-slate-400 hover:bg-white/5 hover:text-slate-200"
                       : "text-slate-300 hover:bg-white/5 hover:text-white"
                   )}
                 >
-                  <Icon
-                    className={cn(
-                      "w-4 h-4",
-                      active ? "text-faro-amber" : "text-slate-400"
-                    )}
-                  />
-                  {item.label}
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon
+                      className={cn(
+                        "w-4 h-4 shrink-0",
+                        active ? "text-faro-amber" : "text-slate-400"
+                      )}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+
+                  {isLockedPro && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-faro-amber/15 text-faro-amber text-[10px] font-extrabold tracking-wide shrink-0">
+                      <Lock className="w-2.5 h-2.5" />
+                      PRO
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -106,24 +121,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        {/* Bottom Freemium / User Pill */}
+        {/* Bottom User Row */}
         <div className="space-y-3">
-          {!isAdmin && (
-            <Link
-              href="/savings-rates"
-              className="block rounded-2xl bg-faro-navy-light/90 border border-white/10 p-3.5 hover:border-faro-amber/50 transition"
-            >
-              <div className="flex items-center gap-1.5 text-faro-amber text-xs font-bold mb-1">
-                <Sparkles className="w-3.5 h-3.5" />
-                Faro Pro
-              </div>
-              <p className="text-[11px] text-slate-300 leading-relaxed">
-                Comparador completo de tasas TREA y simulador de rendimiento.
-              </p>
-            </Link>
-          )}
-
-          <div className="flex items-center justify-between pt-2 border-t border-white/10">
+          <div className="flex items-center justify-between pt-3 border-t border-white/10">
             <div className="min-w-0">
               <p className="text-xs font-bold truncate">{userName}</p>
               <p className="text-[10px] text-slate-400 truncate">
