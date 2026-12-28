@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   Home,
   LogIn,
   LogOut,
@@ -22,6 +23,7 @@ import { QuickAddModal } from "./QuickAddModal";
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Inicio", mobileLabel: "Inicio", icon: Home, showOnMobile: true },
   { href: "/accounts", label: "Mis Cuentas", mobileLabel: "Cuentas", icon: Wallet, showOnMobile: true },
+  { href: "/movements", label: "Mis Movimientos", mobileLabel: "Historial", icon: BarChart3, showOnMobile: true },
   { href: "/budgets", label: "Presupuestos", mobileLabel: "Presup.", icon: PieChart, showOnMobile: true },
   { href: "/savings-rates", label: "Ahorros Top 5", mobileLabel: "Ahorros", icon: TrendingUp, showOnMobile: true },
   { href: "/quick-add", label: "Registro", mobileLabel: "Registro", icon: Zap, showOnMobile: false },
@@ -39,7 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           label: "Admin",
           mobileLabel: "Admin",
           icon: ShieldCheck,
-          showOnMobile: true,
+          showOnMobile: false,
         },
       ]
     : NAV_ITEMS;

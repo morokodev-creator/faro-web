@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED_PREFIXES = ["/dashboard", "/accounts", "/budgets", "/savings-rates", "/quick-add", "/admin"];
+const PROTECTED_PREFIXES = ["/dashboard", "/accounts", "/movements", "/budgets", "/savings-rates", "/quick-add", "/admin"];
 const AUTH_PREFIXES = ["/auth/login", "/auth/signup"];
 
 export async function middleware(request: NextRequest) {
@@ -67,6 +67,7 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/accounts/:path*",
+    "/movements/:path*",
     "/budgets/:path*",
     "/savings-rates/:path*",
     "/quick-add/:path*",

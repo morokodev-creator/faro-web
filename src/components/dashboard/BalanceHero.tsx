@@ -41,30 +41,8 @@ export function BalanceHero() {
           </span>
         </div>
 
-        {/* Bottom 3-metric grid: Saldo del mes, Ingresos del mes, Gastos del mes */}
+        {/* Ordered grid: 1. Ingresos del mes, 2. Gastos del mes, 3. Saldo del mes */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-white/10">
-          <div className="rounded-2xl bg-white/8 px-4 py-3 border border-white/10">
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-300">
-              <span className="w-5 h-5 rounded-full bg-faro-amber/20 text-faro-amber flex items-center justify-center">
-                <Wallet className="w-3.5 h-3.5" />
-              </span>
-              Saldo del mes
-            </div>
-            <p
-              className={cn(
-                "text-lg sm:text-xl font-extrabold tabular-money mt-1",
-                monthlyBalance > 0
-                  ? "text-emerald-300"
-                  : monthlyBalance < 0
-                  ? "text-red-300"
-                  : "text-white"
-              )}
-            >
-              {monthlyBalance > 0 ? "+" : ""}
-              {formatCurrency(monthlyBalance)}
-            </p>
-          </div>
-
           <div className="rounded-2xl bg-white/5 px-4 py-3">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-300">
               <span className="w-5 h-5 rounded-full bg-faro-emerald/20 text-emerald-300 flex items-center justify-center">
@@ -86,6 +64,28 @@ export function BalanceHero() {
             </div>
             <p className="text-lg sm:text-xl font-bold tabular-money text-white mt-1">
               {formatCurrency(monthlyExpenses)}
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-white/8 px-4 py-3 border border-white/10">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-300">
+              <span className="w-5 h-5 rounded-full bg-faro-amber/20 text-faro-amber flex items-center justify-center">
+                <Wallet className="w-3.5 h-3.5" />
+              </span>
+              Saldo del mes
+            </div>
+            <p
+              className={cn(
+                "text-lg sm:text-xl font-extrabold tabular-money mt-1",
+                monthlyBalance > 0
+                  ? "text-emerald-300"
+                  : monthlyBalance < 0
+                  ? "text-red-300"
+                  : "text-white"
+              )}
+            >
+              {monthlyBalance > 0 ? "+" : ""}
+              {formatCurrency(monthlyBalance)}
             </p>
           </div>
         </div>
