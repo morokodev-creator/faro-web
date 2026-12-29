@@ -11,6 +11,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  ShieldOff,
   Sparkles,
   Trash2,
   X,
@@ -72,6 +73,8 @@ function AdminPageContent() {
   const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [usersError, setUsersError] = useState<string | null>(null);
+  const [usersFeedback, setUsersFeedback] = useState<string | null>(null);
+  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
   const loadUsers = useCallback(async () => {
@@ -171,6 +174,36 @@ function AdminPageContent() {
         text: "Top 5 oficial cargado en Supabase correctamente.",
       });
     }
+  };
+
+  const handleToggleAdminRole = async (target: AdminUserRow) => {
+    if (target.id === user?.id) return;
+    const nextRole = target.role === "admin" ? "user" : "admin";
+    setUpdatingRoleId(target.id);
+    setUsersError(null);
+    setUsersFeedback(null);
+
+    const { error } = await supabase
+      .from("profiles")
+      .update({ role: nextRole })
+      .eq("id", target.id);
+
+    setUpdatingRoleId(null);
+
+    if (error) {
+      setUsersError(error.message);
+      return;
+    }
+
+    setUsers((prev) =>
+      prev.map((u) => (u.id === target.id ? { ...u, role: nextRole } : u))
+    );
+    setUsersFeedback(
+      nextRole === "admin"
+        ? `${target.full_name} ahora es administrador.`
+        : `Se quitó el rol de administrador a ${target.full_name}.`
+    );
+    setTimeout(() => setUsersFeedback(null), 4000);
   };
 
   const handleExportExcel = () => {
@@ -575,6 +608,12 @@ function AdminPageContent() {
               </div>
             )}
 
+            {usersFeedback && (
+              <div className="rounded-xl bg-faro-emerald-light border border-emerald-200 px-3.5 py-2.5 text-xs text-faro-emerald font-medium">
+                {usersFeedback}
+              </div>
+            )}
+
             {usersLoading ? (
               <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-400">
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -592,35 +631,69 @@ function AdminPageContent() {
                       <th className="py-2.5 pr-4 font-bold">Nombre</th>
                       <th className="py-2.5 pr-4 font-bold">Correo</th>
                       <th className="py-2.5 pr-4 font-bold">Rol</th>
-                      <th className="py-2.5 font-bold">Registro</th>
+                      <th className="py-2.5 pr-4 font-bold">Registro</th>
+                      <th className="py-2.5 font-bold text-right">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {filteredUsers.map((u) => (
-                      <tr key={u.id} className="hover:bg-faro-bg/50">
-                        <td className="py-3 pr-4 font-bold text-faro-navy">
-                          {u.full_name}
-                        </td>
-                        <td className="py-3 pr-4 text-faro-slate">{u.email}</td>
-                        <td className="py-3 pr-4">
-                          <span
-                            className={cn(
-                              "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase",
-                              u.role === "admin"
-                                ? "bg-faro-cream text-faro-navy"
-                                : "bg-slate-100 text-faro-slate"
+                    {filteredUsers.map((u) => {
+                      const isSelf = u.id === user?.id;
+                      const isUserAdmin = u.role === "admin";
+                      const isUpdating = updatingRoleId === u.id;
+                      return (
+                        <tr key={u.id} className="hover:bg-faro-bg/50">
+                          <td className="py-3 pr-4 font-bold text-faro-navy">
+                            {u.full_name}
+                          </td>
+                          <td className="py-3 pr-4 text-faro-slate">{u.email}</td>
+                          <td className="py-3 pr-4">
+                            <span
+                              className={cn(
+                                "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase",
+                                isUserAdmin
+                                  ? "bg-faro-cream text-faro-navy"
+                                  : "bg-slate-100 text-faro-slate"
+                              )}
+                            >
+                              {u.role}
+                            </span>
+                          </td>
+                          <td className="py-3 pr-4 text-slate-500 tabular-money">
+                            {u.created_at
+                              ? new Date(u.created_at).toLocaleDateString("es-PE")
+                              : "—"}
+                          </td>
+                          <td className="py-3 text-right">
+                            {isSelf ? (
+                              <span className="text-[11px] font-semibold text-slate-400">
+                                Tu cuenta
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => handleToggleAdminRole(u)}
+                                className={cn(
+                                  "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold transition disabled:opacity-50",
+                                  isUserAdmin
+                                    ? "bg-faro-red-light hover:bg-red-100 text-faro-red"
+                                    : "bg-faro-navy hover:bg-faro-navy-light text-white"
+                                )}
+                              >
+                                {isUpdating ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : isUserAdmin ? (
+                                  <ShieldOff className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ShieldCheck className="w-3.5 h-3.5 text-faro-amber" />
+                                )}
+                                {isUserAdmin ? "Quitar admin" : "Hacer admin"}
+                              </button>
                             )}
-                          >
-                            {u.role}
-                          </span>
-                        </td>
-                        <td className="py-3 text-slate-500 tabular-money">
-                          {u.created_at
-                            ? new Date(u.created_at).toLocaleDateString("es-PE")
-                            : "—"}
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
