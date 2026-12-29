@@ -1,9 +1,8 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
-  Award,
   Download,
   Edit3,
   Loader2,
@@ -14,7 +13,6 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
-  Users,
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
@@ -43,7 +41,6 @@ const EMPTY_FORM: Omit<SavingsProduct, "id"> = {
 };
 
 function AdminPageContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const {
     user,
@@ -60,9 +57,6 @@ function AdminPageContent() {
 
   const tab: "savings" | "users" =
     searchParams.get("tab") === "users" ? "users" : "savings";
-  const setTab = (next: "savings" | "users") => {
-    router.push(`/admin?tab=${next}`);
-  };
 
   // Savings CRUD state
   const [form, setForm] = useState<Omit<SavingsProduct, "id">>(EMPTY_FORM);
@@ -250,48 +244,19 @@ function AdminPageContent() {
     <AppShell>
       <div className="space-y-6">
         {/* Admin Header */}
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-bold text-faro-amber-dark mb-1">
-              <ShieldCheck className="w-4 h-4" />
-              Panel de Administración · FARO
-            </div>
-            <h1 className="text-2xl font-extrabold text-faro-navy tracking-tight">
-              Gestión de Marca y Usuarios
-            </h1>
-            <p className="text-xs text-faro-slate mt-0.5">
-              Administra el Top 5 oficial de ahorros y exporta tu base de usuarios a Excel.
-            </p>
+        <div>
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-faro-amber-dark mb-1">
+            <ShieldCheck className="w-4 h-4" />
+            Panel de Administración · FARO
           </div>
-
-          <div className="inline-flex p-1 rounded-2xl bg-white border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setTab("savings")}
-              className={cn(
-                "px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition",
-                tab === "savings"
-                  ? "bg-faro-navy text-white"
-                  : "text-faro-slate hover:text-faro-navy"
-              )}
-            >
-              <Award className="w-3.5 h-3.5" />
-              Guía de Ahorros
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab("users")}
-              className={cn(
-                "px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition",
-                tab === "users"
-                  ? "bg-faro-navy text-white"
-                  : "text-faro-slate hover:text-faro-navy"
-              )}
-            >
-              <Users className="w-3.5 h-3.5" />
-              Usuarios ({users.length || "—"})
-            </button>
-          </div>
+          <h1 className="text-2xl font-extrabold text-faro-navy tracking-tight">
+            {tab === "users" ? "Base de Datos de Usuarios" : "Guía de Ahorros (Top 5)"}
+          </h1>
+          <p className="text-xs text-faro-slate mt-0.5">
+            {tab === "users"
+              ? "Consulta tus usuarios registrados y exporta el listado a Excel."
+              : "Administra y publica el ranking oficial de tasas de ahorro de FARO."}
+          </p>
         </div>
 
         {/* TAB 1: SAVINGS RATES MANAGER */}
