@@ -122,13 +122,49 @@ function AdminPageContent() {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.entity.trim() || !form.product_name.trim()) return;
-    setSavingProduct(true);
     setSavingsFeedback(null);
 
+    if (!form.entity.trim() || !form.product_name.trim()) {
+      setSavingsFeedback({
+        type: "err",
+        text: "Completa el nombre de la entidad financiera y del producto.",
+      });
+      return;
+    }
+
+    const parsedTrea = Number(form.trea);
+    if (Number.isNaN(parsedTrea) || parsedTrea <= 0 || parsedTrea > 100) {
+      setSavingsFeedback({
+        type: "err",
+        text: "Ingresa una TREA (%) válida mayor a 0 y menor o igual a 100.",
+      });
+      return;
+    }
+
+    const sanitizedMin = String(form.min_amount ?? "0").replace(/[^0-9.]/g, "");
+    const parsedMin = sanitizedMin === "" ? 0 : Number(sanitizedMin);
+    if (Number.isNaN(parsedMin) || parsedMin < 0) {
+      setSavingsFeedback({
+        type: "err",
+        text: "Ingresa un monto mínimo válido (0 si no tiene mínimo).",
+      });
+      return;
+    }
+
+    const cleanForm: Omit<SavingsProduct, "id"> = {
+      ...form,
+      entity: form.entity.trim(),
+      product_name: form.product_name.trim(),
+      trea: parsedTrea,
+      min_amount: String(parsedMin),
+      badge: form.badge?.trim() || "",
+    };
+
+    setSavingProduct(true);
+
     const res = editingId
-      ? await updateSavingsProduct(editingId, form)
-      : await createSavingsProduct(form);
+      ? await updateSavingsProduct(editingId, cleanForm)
+      : await createSavingsProduct(cleanForm);
 
     setSavingProduct(false);
     if (res.error) {

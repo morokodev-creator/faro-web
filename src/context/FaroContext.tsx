@@ -172,23 +172,34 @@ function getFallbackValueForColumn(
   }
 ): unknown {
   const c = col.toLowerCase();
-  if (["institution", "bank", "bank_name", "entity", "entity_name", "provider"].includes(c)) {
-    return input.entity;
-  }
-  if (["name", "product", "product_name", "title"].includes(c)) {
-    return input.product_name;
-  }
-  if (["type", "product_type", "category"].includes(c)) {
-    return input.product_type;
-  }
-  if (["trea", "rate", "trea_rate", "interest_rate", "annual_rate", "tea", "apy"].includes(c)) {
+  if (/(trea|rate|tea|apy|percent|yield|interest|tasa)/.test(c)) {
     return input.trea;
   }
-  if (c === "currency") return input.currency;
-  if (c === "min_amount") return input.min_amount;
-  if (["is_active", "active", "fsd_covered", "is_featured"].includes(c)) return true;
-  if (["term_days", "days", "min_term_days", "rank"].includes(c)) return 360;
-  return "";
+  if (/(min_amount|min_deposit|minimum)/.test(c)) {
+    return input.min_amount;
+  }
+  if (/(amount|limit|max_|term|days|months|rank|order|priority|score)/.test(c)) {
+    return 0;
+  }
+  if (/(^is_|^has_|active|covered|fsd|featured|visible|enabled)/.test(c)) {
+    return true;
+  }
+  if (/(date|_at$|updated|created)/.test(c)) {
+    return new Date().toISOString();
+  }
+  if (/(institution|bank|entity|provider|company)/.test(c)) {
+    return input.entity;
+  }
+  if (/(product_type|type|category|kind)/.test(c)) {
+    return input.product_type;
+  }
+  if (/(product_name|name|title|product)/.test(c)) {
+    return input.product_name;
+  }
+  if (/(currency|moneda)/.test(c)) {
+    return input.currency;
+  }
+  return input.product_name || "N/A";
 }
 
 export function FaroProvider({ children }: { children: React.ReactNode }) {
@@ -335,15 +346,31 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         if (savRes.data) {
           const normalizedSav: SavingsProduct[] = savRes.data.map((s) => {
             const cur = (s.currency || "PEN") as Currency;
+            const rawType = String(s.product_type ?? s.type ?? "Cuenta de Ahorro");
+            const displayType =
+              rawType.toLowerCase() === "savings" || rawType.toLowerCase() === "ahorro"
+                ? "Cuenta de Ahorro"
+                : rawType.toLowerCase() === "dpf"
+                ? "DPF"
+                : rawType.toLowerCase() === "cts"
+                ? "CTS"
+                : rawType;
             return {
               id: s.id,
               entity:
                 s.entity ?? s.institution ?? s.bank_name ?? s.bank ?? "Entidad",
               product_name: s.product_name ?? s.name ?? s.product ?? "Producto",
-              product_type: s.product_type ?? s.type ?? "Cuenta de Ahorro",
+              product_type: displayType,
               currency: cur,
               trea: Number(
-                s.trea ?? s.trea_rate ?? s.rate ?? s.interest_rate ?? 0
+                s.trea ??
+                  s.trea_percentage ??
+                  s.trea_rate ??
+                  s.rate ??
+                  s.interest_rate ??
+                  s.annual_rate ??
+                  s.tea ??
+                  0
               ),
               min_amount: formatMinAmountDisplay(s.min_amount, cur),
               badge: s.badge ?? null,
@@ -880,7 +907,16 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
       fsd_covered: input.fsd_covered,
     };
 
-    for (let attempt = 0; attempt < 8; attempt++) {
+    let lastAddedCol: string | null = null;
+    const typeCandidates =
+      input.product_type === "Cuenta de Ahorro"
+        ? ["Cuenta de Ahorro", "savings", "Ahorro", "ahorro"]
+        : input.product_type === "DPF"
+        ? ["DPF", "dpf", "term_deposit"]
+        : ["CTS", "cts"];
+    let typeCandidateIdx = 0;
+
+    for (let attempt = 0; attempt < 16; attempt++) {
       const res =
         mode === "insert"
           ? await supabase.from("savings_products").insert(payload).select("*").single()
@@ -897,12 +933,13 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
 
       const msg = res.error.message || "";
 
-      // Case 1: NOT NULL constraint on an existing column (e.g. "institution", "name", "type", "rate")
+      // Case 1: NOT NULL constraint on an existing column
       const notNullMatch = msg.match(/null value in column "([^"]+)"/i);
       if (notNullMatch?.[1]) {
         const missingCol = notNullMatch[1];
         if (!(missingCol in payload)) {
           payload[missingCol] = getFallbackValueForColumn(missingCol, input);
+          lastAddedCol = missingCol;
           continue;
         }
       }
@@ -911,6 +948,33 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
       const unknownColMatch = msg.match(/Could not find the '([^']+)' column/i);
       if (unknownColMatch?.[1] && unknownColMatch[1] in payload) {
         delete payload[unknownColMatch[1]];
+        continue;
+      }
+
+      // Case 3: Type mismatch on the last auto-added column (numeric/int/bool/date)
+      if (lastAddedCol && lastAddedCol in payload) {
+        if (/invalid input syntax for type (numeric|integer|bigint|double|real|smallint)/i.test(msg)) {
+          payload[lastAddedCol] = /(trea|rate|tea|apy|percent|tasa)/i.test(lastAddedCol)
+            ? input.trea
+            : 0;
+          continue;
+        }
+        if (/invalid input syntax for type boolean/i.test(msg)) {
+          payload[lastAddedCol] = true;
+          continue;
+        }
+        if (/invalid input syntax for type (timestamp|date)/i.test(msg)) {
+          payload[lastAddedCol] = new Date().toISOString();
+          continue;
+        }
+      }
+
+      // Case 4: Check constraint on type / product_type -> try next standard enum value
+      if (/violates check constraint/i.test(msg) && typeCandidateIdx + 1 < typeCandidates.length) {
+        typeCandidateIdx += 1;
+        const nextTypeVal = typeCandidates[typeCandidateIdx];
+        if ("type" in payload) payload.type = nextTypeVal;
+        if ("product_type" in payload) payload.product_type = nextTypeVal;
         continue;
       }
 
