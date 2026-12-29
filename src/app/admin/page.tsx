@@ -36,7 +36,7 @@ const EMPTY_FORM: Omit<SavingsProduct, "id"> = {
   product_type: "Cuenta de Ahorro",
   currency: "PEN",
   trea: 6.5,
-  min_amount: "Sin mínimo",
+  min_amount: "0",
   badge: "",
   fsd_covered: true,
 };
@@ -148,13 +148,16 @@ function AdminPageContent() {
 
   const handleEditProduct = (p: SavingsProduct) => {
     setEditingId(p.id);
+    const cleanedMin = p.min_amount
+      ? p.min_amount.replace(/[^0-9.]/g, "") || "0"
+      : "0";
     setForm({
       entity: p.entity,
       product_name: p.product_name,
       product_type: p.product_type,
       currency: p.currency,
       trea: p.trea,
-      min_amount: p.min_amount || "",
+      min_amount: cleanedMin,
       badge: p.badge || "",
       fsd_covered: Boolean(p.fsd_covered),
     });
@@ -414,16 +417,18 @@ function AdminPageContent() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-faro-slate mb-1">
-                      Monto mínimo
+                      Monto mínimo (0 = sin mínimo)
                     </label>
                     <input
-                      type="text"
-                      value={form.min_amount || ""}
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={form.min_amount || "0"}
                       onChange={(e) =>
                         setForm({ ...form, min_amount: e.target.value })
                       }
-                      placeholder="Desde S/ 500"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-faro-bg/50 text-xs text-faro-ink"
+                      placeholder="0"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-faro-bg/50 text-xs font-bold text-faro-navy tabular-money"
                     />
                   </div>
                 </div>

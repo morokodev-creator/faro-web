@@ -140,6 +140,24 @@ function mapAccountRow(a: Record<string, unknown>): Account {
   };
 }
 
+function formatMinAmountDisplay(raw: unknown, currency: Currency): string | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const num = Number(raw);
+  if (!Number.isNaN(num)) {
+    if (num <= 0) return "Sin mínimo";
+    const sym = currency === "USD" ? "$" : "S/";
+    return `Desde ${sym} ${num.toLocaleString("es-PE")}`;
+  }
+  return String(raw);
+}
+
+function parseMinAmountNumeric(raw?: string | null): number {
+  if (!raw) return 0;
+  const cleaned = String(raw).replace(/[^0-9.]/g, "");
+  const num = parseFloat(cleaned);
+  return Number.isNaN(num) ? 0 : num;
+}
+
 export function FaroProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -282,20 +300,23 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (savRes.data) {
-          const normalizedSav: SavingsProduct[] = savRes.data.map((s) => ({
-            id: s.id,
-            entity:
-              s.entity ?? s.institution ?? s.bank_name ?? s.bank ?? "Entidad",
-            product_name: s.product_name ?? s.name ?? s.product ?? "Producto",
-            product_type: s.product_type ?? s.type ?? "Cuenta de Ahorro",
-            currency: (s.currency || "PEN") as Currency,
-            trea: Number(
-              s.trea ?? s.trea_rate ?? s.rate ?? s.interest_rate ?? 0
-            ),
-            min_amount: s.min_amount ?? null,
-            badge: s.badge ?? null,
-            fsd_covered: s.fsd_covered ?? true,
-          }));
+          const normalizedSav: SavingsProduct[] = savRes.data.map((s) => {
+            const cur = (s.currency || "PEN") as Currency;
+            return {
+              id: s.id,
+              entity:
+                s.entity ?? s.institution ?? s.bank_name ?? s.bank ?? "Entidad",
+              product_name: s.product_name ?? s.name ?? s.product ?? "Producto",
+              product_type: s.product_type ?? s.type ?? "Cuenta de Ahorro",
+              currency: cur,
+              trea: Number(
+                s.trea ?? s.trea_rate ?? s.rate ?? s.interest_rate ?? 0
+              ),
+              min_amount: formatMinAmountDisplay(s.min_amount, cur),
+              badge: s.badge ?? null,
+              fsd_covered: s.fsd_covered ?? true,
+            };
+          });
           normalizedSav.sort((a, b) => b.trea - a.trea);
           setSavingsProducts(normalizedSav);
         }
@@ -802,6 +823,7 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
   };
 
   const createSavingsProduct = async (input: Omit<SavingsProduct, "id">) => {
+    const numericMin = parseMinAmountNumeric(input.min_amount);
     const { data, error } = await supabase
       .from("savings_products")
       .insert({
@@ -810,7 +832,7 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         product_type: input.product_type,
         currency: input.currency,
         trea: Number(input.trea) || 0,
-        min_amount: input.min_amount?.trim() || null,
+        min_amount: numericMin,
         badge: input.badge?.trim() || null,
         fsd_covered: Boolean(input.fsd_covered),
       })
@@ -819,14 +841,15 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
 
     if (error) return { error: error.message };
     if (data) {
+      const cur = (data.currency || input.currency) as Currency;
       const next: SavingsProduct = {
         id: data.id,
         entity: data.entity ?? input.entity,
         product_name: data.product_name ?? input.product_name,
         product_type: data.product_type ?? input.product_type,
-        currency: (data.currency || input.currency) as Currency,
+        currency: cur,
         trea: Number(data.trea ?? input.trea),
-        min_amount: data.min_amount ?? null,
+        min_amount: formatMinAmountDisplay(data.min_amount, cur),
         badge: data.badge ?? null,
         fsd_covered: data.fsd_covered ?? true,
       };
@@ -841,6 +864,7 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
     id: string,
     input: Omit<SavingsProduct, "id">
   ) => {
+    const numericMin = parseMinAmountNumeric(input.min_amount);
     const { error } = await supabase
       .from("savings_products")
       .update({
@@ -849,7 +873,7 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
         product_type: input.product_type,
         currency: input.currency,
         trea: Number(input.trea) || 0,
-        min_amount: input.min_amount?.trim() || null,
+        min_amount: numericMin,
         badge: input.badge?.trim() || null,
         fsd_covered: Boolean(input.fsd_covered),
       })
@@ -858,7 +882,15 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
     if (error) return { error: error.message };
     setSavingsProducts((prev) =>
       prev
-        .map((p) => (p.id === id ? { ...input, id } : p))
+        .map((p) =>
+          p.id === id
+            ? {
+                ...input,
+                id,
+                min_amount: formatMinAmountDisplay(numericMin, input.currency),
+              }
+            : p
+        )
         .sort((a, b) => b.trea - a.trea)
     );
     return {};
@@ -883,17 +915,20 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
     if (error) return { error: error.message };
     if (data) {
       const sorted = data
-        .map((s) => ({
-          id: s.id,
-          entity: s.entity,
-          product_name: s.product_name,
-          product_type: s.product_type,
-          currency: (s.currency || "PEN") as Currency,
-          trea: Number(s.trea ?? 0),
-          min_amount: s.min_amount ?? null,
-          badge: s.badge ?? null,
-          fsd_covered: s.fsd_covered ?? true,
-        }))
+        .map((s) => {
+          const cur = (s.currency || "PEN") as Currency;
+          return {
+            id: s.id,
+            entity: s.entity,
+            product_name: s.product_name,
+            product_type: s.product_type,
+            currency: cur,
+            trea: Number(s.trea ?? 0),
+            min_amount: formatMinAmountDisplay(s.min_amount, cur),
+            badge: s.badge ?? null,
+            fsd_covered: s.fsd_covered ?? true,
+          };
+        })
         .sort((a, b) => b.trea - a.trea);
       setSavingsProducts(sorted);
     }
