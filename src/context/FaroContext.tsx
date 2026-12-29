@@ -158,6 +158,39 @@ function parseMinAmountNumeric(raw?: string | null): number {
   return Number.isNaN(num) ? 0 : num;
 }
 
+function getFallbackValueForColumn(
+  col: string,
+  input: {
+    entity: string;
+    product_name: string;
+    product_type: string;
+    currency: Currency;
+    trea: number;
+    min_amount: number;
+    badge: string | null;
+    fsd_covered: boolean;
+  }
+): unknown {
+  const c = col.toLowerCase();
+  if (["institution", "bank", "bank_name", "entity", "entity_name", "provider"].includes(c)) {
+    return input.entity;
+  }
+  if (["name", "product", "product_name", "title"].includes(c)) {
+    return input.product_name;
+  }
+  if (["type", "product_type", "category"].includes(c)) {
+    return input.product_type;
+  }
+  if (["trea", "rate", "trea_rate", "interest_rate", "annual_rate", "tea", "apy"].includes(c)) {
+    return input.trea;
+  }
+  if (c === "currency") return input.currency;
+  if (c === "min_amount") return input.min_amount;
+  if (["is_active", "active", "fsd_covered", "is_featured"].includes(c)) return true;
+  if (["term_days", "days", "min_term_days", "rank"].includes(c)) return 360;
+  return "";
+}
+
 export function FaroProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -822,36 +855,98 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
     return {};
   };
 
-  const createSavingsProduct = async (input: Omit<SavingsProduct, "id">) => {
-    const numericMin = parseMinAmountNumeric(input.min_amount);
-    const { data, error } = await supabase
-      .from("savings_products")
-      .insert({
-        entity: input.entity.trim(),
-        product_name: input.product_name.trim(),
-        product_type: input.product_type,
-        currency: input.currency,
-        trea: Number(input.trea) || 0,
-        min_amount: numericMin,
-        badge: input.badge?.trim() || null,
-        fsd_covered: Boolean(input.fsd_covered),
-      })
-      .select("*")
-      .single();
+  const executeAdaptiveSavingsWrite = async (
+    mode: "insert" | "update",
+    input: {
+      entity: string;
+      product_name: string;
+      product_type: string;
+      currency: Currency;
+      trea: number;
+      min_amount: number;
+      badge: string | null;
+      fsd_covered: boolean;
+    },
+    id?: string
+  ): Promise<{ data?: Record<string, unknown>; error?: string }> => {
+    const payload: Record<string, unknown> = {
+      entity: input.entity,
+      product_name: input.product_name,
+      product_type: input.product_type,
+      currency: input.currency,
+      trea: input.trea,
+      min_amount: input.min_amount,
+      badge: input.badge,
+      fsd_covered: input.fsd_covered,
+    };
 
-    if (error) return { error: error.message };
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const res =
+        mode === "insert"
+          ? await supabase.from("savings_products").insert(payload).select("*").single()
+          : await supabase
+              .from("savings_products")
+              .update(payload)
+              .eq("id", id as string)
+              .select("*")
+              .single();
+
+      if (!res.error) {
+        return { data: res.data as Record<string, unknown> };
+      }
+
+      const msg = res.error.message || "";
+
+      // Case 1: NOT NULL constraint on an existing column (e.g. "institution", "name", "type", "rate")
+      const notNullMatch = msg.match(/null value in column "([^"]+)"/i);
+      if (notNullMatch?.[1]) {
+        const missingCol = notNullMatch[1];
+        if (!(missingCol in payload)) {
+          payload[missingCol] = getFallbackValueForColumn(missingCol, input);
+          continue;
+        }
+      }
+
+      // Case 2: Unknown column in schema cache -> remove and retry
+      const unknownColMatch = msg.match(/Could not find the '([^']+)' column/i);
+      if (unknownColMatch?.[1] && unknownColMatch[1] in payload) {
+        delete payload[unknownColMatch[1]];
+        continue;
+      }
+
+      return { error: msg };
+    }
+
+    return { error: "No se pudo sincronizar el esquema de savings_products." };
+  };
+
+  const createSavingsProduct = async (input: Omit<SavingsProduct, "id">) => {
+    const cleanInput = {
+      entity: input.entity.trim(),
+      product_name: input.product_name.trim(),
+      product_type: input.product_type,
+      currency: input.currency,
+      trea: Number(input.trea) || 0,
+      min_amount: parseMinAmountNumeric(input.min_amount),
+      badge: input.badge?.trim() || null,
+      fsd_covered: Boolean(input.fsd_covered),
+    };
+
+    const { data, error } = await executeAdaptiveSavingsWrite("insert", cleanInput);
+    if (error) return { error };
+
     if (data) {
-      const cur = (data.currency || input.currency) as Currency;
+      const cur = ((data.currency as Currency) || cleanInput.currency) as Currency;
       const next: SavingsProduct = {
-        id: data.id,
-        entity: data.entity ?? input.entity,
-        product_name: data.product_name ?? input.product_name,
-        product_type: data.product_type ?? input.product_type,
+        id: String(data.id),
+        entity: String(data.entity ?? data.institution ?? cleanInput.entity),
+        product_name: String(data.product_name ?? data.name ?? cleanInput.product_name),
+        product_type: String(data.product_type ?? data.type ?? cleanInput.product_type),
         currency: cur,
-        trea: Number(data.trea ?? input.trea),
-        min_amount: formatMinAmountDisplay(data.min_amount, cur),
-        badge: data.badge ?? null,
-        fsd_covered: data.fsd_covered ?? true,
+        trea: Number(data.trea ?? data.rate ?? data.trea_rate ?? cleanInput.trea),
+        min_amount: formatMinAmountDisplay(data.min_amount ?? cleanInput.min_amount, cur),
+        badge: (data.badge as string | null) ?? cleanInput.badge,
+        fsd_covered: Boolean(data.fsd_covered ?? cleanInput.fsd_covered),
       };
       setSavingsProducts((prev) =>
         [...prev, next].sort((a, b) => b.trea - a.trea)
@@ -864,22 +959,20 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
     id: string,
     input: Omit<SavingsProduct, "id">
   ) => {
-    const numericMin = parseMinAmountNumeric(input.min_amount);
-    const { error } = await supabase
-      .from("savings_products")
-      .update({
-        entity: input.entity.trim(),
-        product_name: input.product_name.trim(),
-        product_type: input.product_type,
-        currency: input.currency,
-        trea: Number(input.trea) || 0,
-        min_amount: numericMin,
-        badge: input.badge?.trim() || null,
-        fsd_covered: Boolean(input.fsd_covered),
-      })
-      .eq("id", id);
+    const cleanInput = {
+      entity: input.entity.trim(),
+      product_name: input.product_name.trim(),
+      product_type: input.product_type,
+      currency: input.currency,
+      trea: Number(input.trea) || 0,
+      min_amount: parseMinAmountNumeric(input.min_amount),
+      badge: input.badge?.trim() || null,
+      fsd_covered: Boolean(input.fsd_covered),
+    };
 
-    if (error) return { error: error.message };
+    const { error } = await executeAdaptiveSavingsWrite("update", cleanInput, id);
+    if (error) return { error };
+
     setSavingsProducts((prev) =>
       prev
         .map((p) =>
@@ -887,7 +980,7 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
             ? {
                 ...input,
                 id,
-                min_amount: formatMinAmountDisplay(numericMin, input.currency),
+                min_amount: formatMinAmountDisplay(cleanInput.min_amount, input.currency),
               }
             : p
         )
@@ -907,31 +1000,36 @@ export function FaroProvider({ children }: { children: React.ReactNode }) {
   };
 
   const seedSavingsProducts = async () => {
-    const { data, error } = await supabase
-      .from("savings_products")
-      .insert(SEED_SAVINGS_PRODUCTS.map((item) => ({ ...item })))
-      .select("*");
-
-    if (error) return { error: error.message };
-    if (data) {
-      const sorted = data
-        .map((s) => {
-          const cur = (s.currency || "PEN") as Currency;
-          return {
-            id: s.id,
-            entity: s.entity,
-            product_name: s.product_name,
-            product_type: s.product_type,
-            currency: cur,
-            trea: Number(s.trea ?? 0),
-            min_amount: formatMinAmountDisplay(s.min_amount, cur),
-            badge: s.badge ?? null,
-            fsd_covered: s.fsd_covered ?? true,
-          };
-        })
-        .sort((a, b) => b.trea - a.trea);
-      setSavingsProducts(sorted);
+    const inserted: SavingsProduct[] = [];
+    for (const item of SEED_SAVINGS_PRODUCTS) {
+      const cleanInput = {
+        entity: item.entity,
+        product_name: item.product_name,
+        product_type: item.product_type,
+        currency: item.currency as Currency,
+        trea: item.trea,
+        min_amount: item.min_amount,
+        badge: item.badge,
+        fsd_covered: item.fsd_covered,
+      };
+      const { data, error } = await executeAdaptiveSavingsWrite("insert", cleanInput);
+      if (error) return { error };
+      if (data) {
+        const cur = ((data.currency as Currency) || cleanInput.currency) as Currency;
+        inserted.push({
+          id: String(data.id),
+          entity: String(data.entity ?? data.institution ?? cleanInput.entity),
+          product_name: String(data.product_name ?? data.name ?? cleanInput.product_name),
+          product_type: String(data.product_type ?? data.type ?? cleanInput.product_type),
+          currency: cur,
+          trea: Number(data.trea ?? data.rate ?? data.trea_rate ?? cleanInput.trea),
+          min_amount: formatMinAmountDisplay(data.min_amount ?? cleanInput.min_amount, cur),
+          badge: (data.badge as string | null) ?? cleanInput.badge,
+          fsd_covered: Boolean(data.fsd_covered ?? cleanInput.fsd_covered),
+        });
+      }
     }
+    setSavingsProducts(inserted.sort((a, b) => b.trea - a.trea));
     return {};
   };
 
